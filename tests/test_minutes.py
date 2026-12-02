@@ -262,21 +262,50 @@ def test_allocate_minutes_rejects_invalid_priors(mean, std):
         allocate_minutes([MinutePlayer(1, mean, std, True)], n_sims=2)
 
 
-def test_allocate_minutes_preserves_totals_for_zero_and_tiny_draws():
+def test_allocate_minutes_preserves_totals_for_zero_and_tiny_draws_without_exceeding_48():
     class FixedRng:
         def normal(self, means, stds, size):
-            assert size == (3, 3)
-            return np.array([[-1.0, -2.0, 40.0],
-                             [1e-12, 3e-12, 40.0],
-                             [20.0, 20.0, 40.0]])
+            assert size == (3, 6)
+            return np.array([
+                [0.0, 0.0, 0.0, 40.0, 0.0, 0.0],
+                [1e-12, 3e-12, 0.0, 40.0, 20.0, 10.0],
+                [20.0, 20.0, 10.0, 40.0, 30.0, 20.0],
+            ])
 
-    players = [MinutePlayer(1, 30.0, 2.0, True),
-               MinutePlayer(2, 10.0, 2.0, True),
-               MinutePlayer(3, 40.0, 2.0, False)]
+    players = [
+        MinutePlayer(index, mean, 2.0, True)
+        for index, mean in enumerate([30.0, 20.0, 10.0, 40.0, 30.0, 20.0])
+    ]
     actual = allocate_minutes(players, n_sims=3, rng=FixedRng())
-    np.testing.assert_allclose(actual, [[180, 60, 0], [60, 180, 0], [120, 120, 0]])
-    np.testing.assert_allclose(actual.sum(axis=1), 240.0)
+    assert actual.shape == (3, 6)
+    assert np.isfinite(actual).all()
+    assert (actual >= 0.0).all()
+    assert (actual <= 48.0 + 1e-8).all()
+    np.testing.assert_allclose(actual.sum(axis=1), 240.0, atol=1e-6)
 
+
+def test_draw_night_redistributes_injured_minutes_and_caps_the_active_rotation():
+    players = [MinutePlayer(index, 20.0, 0.0, index != 6) for index in range(7)]
+    actual = draw_night_minutes(players, n_sims=5, rng=np.random.default_rng(4))
+    np.testing.assert_allclose(actual.sum(axis=1), 240.0, atol=1e-6)
+    assert np.all(actual[:, 6] == 0.0)
+    assert (actual[:, :6] <= 48.0 + 1e-8).all()
+    np.testing.assert_allclose(actual[:, :6], 40.0)
+
+
+def test_draw_night_five_player_rotation_reaches_48_each():
+    players = [MinutePlayer(index, 30.0, 0.0, True) for index in range(5)]
+    actual = draw_night_minutes(players, n_sims=3, rng=np.random.default_rng(5))
+    np.testing.assert_allclose(actual, 48.0)
+
+
+@pytest.mark.parametrize("n_available", [1, 2, 3, 4])
+def test_minute_allocators_reject_infeasible_regulation_rosters(n_available):
+    players = [MinutePlayer(index, 30.0, 0.0, True) for index in range(n_available)]
+    with pytest.raises(ValueError, match="available players"):
+        allocate_minutes(players, n_sims=2, seed=1)
+    with pytest.raises(ValueError, match="available players"):
+        draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
 
 @pytest.mark.parametrize("available", [True, False])
 def test_minute_simulations_reject_duplicate_player_ids(available):
