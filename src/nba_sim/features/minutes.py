@@ -180,7 +180,14 @@ def draw_night_minutes(
     means = np.array([p.mean if p.available else 0.0 for p in players], dtype=float)
     stds = np.array([max(0.0, p.std) if p.available else 0.0 for p in players], dtype=float)
     if float(means.sum()) <= 0:
-        return np.zeros((n_sims, n), dtype=float)
+        available = np.array([p.available for p in players], dtype=bool)
+        if not available.any():
+            return np.zeros((n_sims, n), dtype=float)
+        # Missing priors are not evidence that every active player gets zero
+        # minutes. Use a neutral equal-role fallback, then let the same
+        # feasibility check enforce the five-player regulation minimum.
+        means = np.where(available, 240.0 / int(available.sum()), 0.0)
+        stds[:] = 0.0
 
     # Do not let an invalidly high prior crowd the rest of the rotation out.
     targets = fill_night(np.minimum(means, 48.0))
