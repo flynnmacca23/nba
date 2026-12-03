@@ -299,6 +299,18 @@ def test_draw_night_five_player_rotation_reaches_48_each():
     np.testing.assert_allclose(actual, 48.0)
 
 
+def test_draw_night_uses_neutral_roles_when_all_active_priors_are_zero():
+    players = [MinutePlayer(index, 0.0, 0.0, True) for index in range(5)]
+    actual = draw_night_minutes(players, n_sims=3, rng=np.random.default_rng(5))
+    np.testing.assert_allclose(actual, 48.0)
+
+
+def test_draw_night_rejects_zero_prior_roster_when_fewer_than_five_are_active():
+    players = [MinutePlayer(index, 0.0, 0.0, True) for index in range(4)]
+    with pytest.raises(ValueError, match="available players"):
+        draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
+
+
 @pytest.mark.parametrize("n_available", [1, 2, 3, 4])
 def test_minute_allocators_reject_infeasible_regulation_rosters(n_available):
     players = [MinutePlayer(index, 30.0, 0.0, True) for index in range(n_available)]
