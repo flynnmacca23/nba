@@ -529,7 +529,7 @@ def test_walk_forward_holdout_selection_is_independent_of_csv_row_order():
     )
     # A tail-based holdout must also be identical after deterministic ordering.
     assert forward.tail(2)[["home", "away"]].values.tolist() == [
-        ["lal", "gsw"], ["den", "mia"]
+        ["den", "mia"], ["lal", "gsw"]
     ]
 
 def test_invalid_game_dates_fail_instead_of_disappearing_from_backtest():
