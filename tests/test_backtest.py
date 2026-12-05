@@ -507,6 +507,30 @@ def test_next_day_ratings_are_independent_of_same_day_row_order():
     assert forward.iloc[-1]["pred_total"] == pytest.approx(reversed_day.iloc[-1]["pred_total"])
     assert forward.iloc[-1]["pred_margin"] != pytest.approx(2.2)
 
+\n
+def test_walk_forward_holdout_selection_is_independent_of_csv_row_order():
+    from nba_sim.backtest.walkforward import _pregame_ratings
+
+    base = {
+        "date": "2026-01-02", "home_spread": -2.5, "total": 220,
+        "moneyline_home": -130, "moneyline_away": 110,
+    }
+    games = pd.DataFrame([
+        {**base, "home": "den", "away": "mia", "home_score": 110, "away_score": 100},
+        {**base, "home": "bos", "away": "nyk", "home_score": 105, "away_score": 99},
+        {**base, "home": "lal", "away": "gsw", "home_score": 115, "away_score": 112},
+    ])
+    forward = _pregame_ratings(games)
+    reversed_rows = _pregame_ratings(games.iloc[::-1])
+    columns = ["date", "home", "away", "pred_margin", "pred_total"]
+    pd.testing.assert_frame_equal(
+        forward[columns].reset_index(drop=True),
+        reversed_rows[columns].reset_index(drop=True),
+    )
+    # A tail-based holdout must also be identical after deterministic ordering.
+    assert forward.tail(2)[["home", "away"]].values.tolist() == [
+        ["lal", "gsw"], ["den", "mia"]
+    ]
 
 def test_invalid_game_dates_fail_instead_of_disappearing_from_backtest():
     from nba_sim.backtest.walkforward import _pregame_ratings
