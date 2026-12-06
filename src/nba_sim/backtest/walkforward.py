@@ -212,7 +212,10 @@ def _pregame_ratings(lines: pd.DataFrame) -> pd.DataFrame:
     ordered["_rating_date"] = pd.to_datetime(ordered["date"]).dt.normalize()
     if ordered["_rating_date"].isna().any():
         raise ValueError("Backtest contains an invalid game date")
-    # Stable game ordering makes ``tail(last_n)`` select the same holdout slate\n    # regardless of source CSV row order, including games sharing a date.\n    ordered = ordered.sort_values(\n        ["_rating_date", "home", "away"], kind="stable"\n    )
+    # Stable ordering makes the holdout independent of source CSV row order.
+    ordered = ordered.sort_values(
+        ["_rating_date", "home", "away"], kind="stable"
+    )
     for _, day in ordered.groupby("_rating_date", sort=True):
         strength_delta: dict[str, float] = {}
         score_observations: dict[str, list[float]] = {}
