@@ -507,7 +507,6 @@ def test_next_day_ratings_are_independent_of_same_day_row_order():
     assert forward.iloc[-1]["pred_total"] == pytest.approx(reversed_day.iloc[-1]["pred_total"])
     assert forward.iloc[-1]["pred_margin"] != pytest.approx(2.2)
 
-\n
 def test_walk_forward_holdout_selection_is_independent_of_csv_row_order():
     from nba_sim.backtest.walkforward import _pregame_ratings
 
