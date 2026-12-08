@@ -164,3 +164,14 @@ def test_snapshot_manifest_reports_invalid_source_timestamp(column, invalid):
     rows.at[0, column] = invalid
     with pytest.raises(ValueError, match=f"Invalid snapshot timestamp: {column}"):
         validate_snapshot_manifest(rows)
+
+def test_replay_rejects_ambiguous_same_time_source_revisions():
+    from nba_sim.backtest.point_in_time import replay_inputs_as_of
+
+    base = _manifest().iloc[0].to_dict()
+    first = {**base, "snapshot_id": "revision-a"}
+    second = {**base, "snapshot_id": "revision-b"}
+    rows = pd.DataFrame([first, second])
+    with pytest.raises(ValueError, match="Ambiguous source revisions"):
+        replay_inputs_as_of(rows, "2026-10-22T12:00:00Z")
+
