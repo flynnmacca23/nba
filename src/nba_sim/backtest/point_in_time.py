@@ -135,12 +135,23 @@ def replay_inputs_as_of(manifest: pd.DataFrame, prediction_time: str | pd.Timest
     )
     if eligible.empty:
         return eligible
-    # Stable sorting makes the tie-breaker deterministic when two snapshots
-    # have the same availability timestamp.
+    # Two distinct revisions with identical source-availability and
+    # prediction timestamps have no defensible "latest" ordering. Do not let
+    # snapshot_id lexical order silently choose one: that would make replay
+    # deterministic but not historically justified.
     ordered = eligible.assign(
         _available_utc=pd.to_datetime(eligible["available_at"], utc=True),
         _prediction_utc=pd.to_datetime(eligible["prediction_at"], utc=True),
-    ).sort_values(
+    )
+    ambiguous = ordered.duplicated(
+        subset=["game_id", "source", "_available_utc", "_prediction_utc"],
+        keep=False,
+    )
+    if ambiguous.any():
+        raise ValueError(
+            "Ambiguous source revisions share the same availability and prediction timestamps"
+        )
+    ordered = ordered.sort_values(
         ["_available_utc", "_prediction_utc", "snapshot_id"],
         kind="stable",
     )
