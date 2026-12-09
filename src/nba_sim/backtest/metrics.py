@@ -114,3 +114,17 @@ def closing_line_value(bet_implied, close_implied) -> float | None:
     if not valid.any():
         return None
     return float(np.mean(close[valid] - bet[valid]))
+
+def expected_calibration_error(prob, outcome, bins: int = 8) -> float:
+    """Return count-weighted absolute calibration gap across probability bins.
+
+    Empty samples return NaN, matching the proper-score empty-sample semantics.
+    """
+    rows = calibration_table(prob, outcome, bins=bins)
+    if not rows:
+        return float("nan")
+    total = sum(row["n"] for row in rows)
+    return float(sum(
+        row["n"] * abs(row["mean_prob"] - row["frequency"])
+        for row in rows
+    ) / total)
