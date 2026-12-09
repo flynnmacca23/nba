@@ -42,3 +42,15 @@ def test_calibration_rejects_invalid_bin_counts(bins):
 
 def test_calibration_empty_inputs():
     assert calibration_table([], [], bins=8) == []
+
+def test_expected_calibration_error_is_count_weighted():
+    from nba_sim.backtest.metrics import expected_calibration_error
+
+    # First bin: one forecast with gap 0.5; second: three with gap 0.
+    assert expected_calibration_error([0.1, 0.8, 0.8, 0.8], [1, 1, 1, 1], bins=2) == pytest.approx(0.125)
+
+
+def test_expected_calibration_error_empty_sample_is_nan():
+    from nba_sim.backtest.metrics import expected_calibration_error
+
+    assert np.isnan(expected_calibration_error([], [], bins=8))
