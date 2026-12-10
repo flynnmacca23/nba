@@ -46,8 +46,9 @@ def test_calibration_empty_inputs():
 def test_expected_calibration_error_is_count_weighted():
     from nba_sim.backtest.metrics import expected_calibration_error
 
-    # First bin: one forecast with gap 0.5; second: three with gap 0.
-    assert expected_calibration_error([0.1, 0.8, 0.8, 0.8], [1, 1, 1, 1], bins=2) == pytest.approx(0.125)
+    # First bin contributes 0.9 once; the second contributes 0.2 three times.
+    # ECE is count-weighted: (1 * 0.9 + 3 * 0.2) / 4 = 0.375.
+    assert expected_calibration_error([0.1, 0.8, 0.8, 0.8], [1, 1, 1, 1], bins=2) == pytest.approx(0.375)
 
 
 def test_expected_calibration_error_empty_sample_is_nan():
