@@ -12,7 +12,10 @@ import hashlib
 import numpy as np
 import pandas as pd
 
-from nba_sim.backtest.metrics import brier, calibration_table, closing_line_value, flat_roi, log_loss, max_drawdown
+from nba_sim.backtest.metrics import (
+    brier, calibration_table, closing_line_value, expected_calibration_error,
+    flat_roi, log_loss, max_drawdown,
+)
 from nba_sim.config import raw_dir
 from nba_sim.constants import PLAY_TYPES
 from nba_sim.ingest.markets import load_kaggle, parse_kaggle
@@ -106,6 +109,7 @@ def _score_ready_props(props: pd.DataFrame) -> dict:
         "log_loss": log_loss(prob, outcome),
         "brier": brier(prob, outcome),
         "calibration": calibration_table(prob, outcome),
+        "expected_calibration_error": expected_calibration_error(prob, outcome),
         "message": "Scored from timestamped pregame probabilities and settled outcomes.",
     }
 
@@ -170,6 +174,10 @@ def run_backtest(
         },
         "metrics": _metrics(frame),
         "calibration": calibration_table(
+            settled_ml["model_prob"] if "model_prob" in settled_ml else [],
+            settled_ml["won"] if "won" in settled_ml else [],
+        ),
+        "expected_calibration_error": expected_calibration_error(
             settled_ml["model_prob"] if "model_prob" in settled_ml else [],
             settled_ml["won"] if "won" in settled_ml else [],
         ),
