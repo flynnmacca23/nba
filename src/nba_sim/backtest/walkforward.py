@@ -229,8 +229,8 @@ def _pregame_ratings(lines: pd.DataFrame) -> pd.DataFrame:
     if duplicate.any():
         examples = identity.loc[duplicate].drop_duplicates().head(3)
         keys = [
-            f"{row._rating_date.date()} {row.home} vs {row.away}"
-            for row in examples.itertuples(index=False)
+            f"{game_date.date()} {home} vs {away}"
+            for game_date, home, away in examples.itertuples(index=False, name=None)
         ]
         raise ValueError(
             "Backtest contains duplicate game identities: " + "; ".join(keys)
