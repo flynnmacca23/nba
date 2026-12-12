@@ -220,6 +220,21 @@ def _pregame_ratings(lines: pd.DataFrame) -> pd.DataFrame:
     ordered["_rating_date"] = pd.to_datetime(ordered["date"]).dt.normalize()
     if ordered["_rating_date"].isna().any():
         raise ValueError("Backtest contains an invalid game date")
+    identity = ordered[["_rating_date", "home", "away"]]
+    if identity.isna().any().any() or identity.astype(str).apply(
+        lambda column: column.str.strip().eq("")
+    ).any().any():
+        raise ValueError("Backtest contains a missing game identity")
+    duplicate = identity.duplicated(keep=False)
+    if duplicate.any():
+        examples = identity.loc[duplicate].drop_duplicates().head(3)
+        keys = [
+            f"{row._rating_date.date()} {row.home} vs {row.away}"
+            for row in examples.itertuples(index=False)
+        ]
+        raise ValueError(
+            "Backtest contains duplicate game identities: " + "; ".join(keys)
+        )
     # Stable ordering makes the holdout independent of source CSV row order.
     ordered = ordered.sort_values(
         ["_rating_date", "home", "away"], kind="stable"
