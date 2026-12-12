@@ -688,3 +688,29 @@ def test_player_prop_scoring_rejects_absent_observation_column():
     result = empty_player_props(props)
     assert result["status"] == "unevaluable"
     assert "observed_at" in result["message"]
+
+
+
+def test_historical_replay_rejects_duplicate_game_rows():
+    from nba_sim.backtest.walkforward import _pregame_ratings
+
+    game = {
+        "date": "2026-01-02", "home": "den", "away": "mia",
+        "home_score": 110, "away_score": 100, "home_spread": -2.5,
+        "total": 220, "moneyline_home": -130, "moneyline_away": 110,
+    }
+    duplicated = pd.DataFrame([game, game])
+    with pytest.raises(ValueError, match="duplicate game identities"):
+        _pregame_ratings(duplicated)
+
+
+def test_historical_replay_rejects_missing_team_identity():
+    from nba_sim.backtest.walkforward import _pregame_ratings
+
+    game = {
+        "date": "2026-01-02", "home": "den", "away": None,
+        "home_score": 110, "away_score": 100, "home_spread": -2.5,
+        "total": 220, "moneyline_home": -130, "moneyline_away": 110,
+    }
+    with pytest.raises(ValueError, match="missing game identity"):
+        _pregame_ratings(pd.DataFrame([game]))
