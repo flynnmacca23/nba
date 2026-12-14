@@ -98,8 +98,11 @@ def validate_snapshot_manifest(manifest: pd.DataFrame) -> None:
             raise ValueError(f"Invalid snapshot timestamp: {column}") from exc
     if (timestamps["observed_at"] > timestamps["available_at"]).any():
         raise ValueError("Snapshot cannot be available before observation")
-    if (timestamps["available_at"] > timestamps["prediction_at"]).any():
-        raise ValueError("Snapshot became available after prediction cutoff")
+    # Equal timestamps do not establish that the source was available before
+    # the forecast was issued. With finite timestamp precision, accepting
+    # equality can leak a simultaneous update into the prediction.
+    if (timestamps["available_at"] >= timestamps["prediction_at"]).any():
+        raise ValueError("Snapshot must be available strictly before prediction cutoff")
     # When tipoff is recorded, reject predictions made at or after tipoff.
     # An as-of filter alone cannot detect a postgame snapshot with an
     # internally consistent observation/availability/prediction timeline.
