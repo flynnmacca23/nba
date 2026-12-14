@@ -175,3 +175,12 @@ def test_replay_rejects_ambiguous_same_time_source_revisions():
     with pytest.raises(ValueError, match="Ambiguous source revisions"):
         replay_inputs_as_of(rows, "2026-10-22T12:00:00Z")
 
+
+ 
+def test_snapshot_manifest_rejects_availability_at_exact_prediction_time():
+    from nba_sim.backtest.point_in_time import validate_snapshot_manifest
+
+    rows = _manifest()
+    rows.loc[0, "available_at"] = rows.loc[0, "prediction_at"]
+    with pytest.raises(ValueError, match="strictly before prediction cutoff"):
+        validate_snapshot_manifest(rows)
