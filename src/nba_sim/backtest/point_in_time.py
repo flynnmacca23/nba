@@ -49,7 +49,7 @@ def available_as_of(
     )
     if strict and stamps.isna().any():
         raise ValueError("Missing or invalid availability timestamps")
-    mask = stamps.notna() & (stamps <= cutoff.tz_convert("UTC"))
+    mask = stamps.notna() & (stamps < cutoff.tz_convert("UTC"))
     return frame.loc[mask].copy()
 
 
