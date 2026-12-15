@@ -64,7 +64,7 @@ def test_snapshot_manifest_rejects_future_or_duplicate_sources():
     from nba_sim.backtest.point_in_time import validate_snapshot_manifest
     rows = _manifest()
     rows.loc[0, "available_at"] = "2026-10-22T12:00:00Z"
-    with pytest.raises(ValueError, match="after prediction"):
+    with pytest.raises(ValueError, match="strictly before prediction cutoff"):
         validate_snapshot_manifest(rows)
     rows = pd.concat([_manifest(), _manifest()], ignore_index=True)
     with pytest.raises(ValueError, match="Duplicate"):
@@ -184,3 +184,16 @@ def test_snapshot_manifest_rejects_availability_at_exact_prediction_time():
     rows.loc[0, "available_at"] = rows.loc[0, "prediction_at"]
     with pytest.raises(ValueError, match="strictly before prediction cutoff"):
         validate_snapshot_manifest(rows)
+
+
+
+def test_available_as_of_excludes_equal_prediction_timestamp():
+    rows = pd.DataFrame({
+        "value": ["before", "simultaneous"],
+        "available_at": [
+            "2026-10-22T17:59:59Z",
+            "2026-10-22T18:00:00Z",
+        ],
+    })
+    selected = available_as_of(rows, "2026-10-22T18:00:00Z")
+    assert selected["value"].tolist() == ["before"]
