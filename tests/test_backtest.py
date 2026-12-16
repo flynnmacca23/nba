@@ -569,6 +569,8 @@ def test_player_prop_scoring_accepts_verified_timing_and_rejects_late_prices():
     assert sum(bucket["n"] * bucket["frequency"] for bucket in scored["calibration"]) == pytest.approx(1)
     props.loc[0, "available_at"] = "2026-01-02T17:30:00Z"
     assert empty_player_props(props)["status"] == "unevaluable"
+    props.loc[0, "available_at"] = "2026-01-02T17:10:00Z"
+    assert empty_player_props(props)["status"] == "unevaluable"
     props.loc[0, "available_at"] = "2026-01-02T17:00:00"
     assert empty_player_props(props)["status"] == "unevaluable"
 
