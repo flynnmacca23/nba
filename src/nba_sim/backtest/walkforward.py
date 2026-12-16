@@ -82,7 +82,7 @@ def _score_ready_props(props: pd.DataFrame) -> dict:
             times[column] = pd.DatetimeIndex(values)
         if reason is None and (
             (times["observed_at"] > times["available_at"]).any()
-            or (times["available_at"] > times["prediction_at"]).any()
+            or (times["available_at"] >= times["prediction_at"]).any()
             or (times["prediction_at"] >= times["game_start_at"]).any()
         ):
             reason = "Prop prices or predictions were not available before tipoff"
