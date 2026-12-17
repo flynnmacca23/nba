@@ -1,8 +1,4 @@
-"""Point-in-time checks for historical prediction inputs.
-
-Date-only or timezone-naive values are not evidence of availability and are
-rejected. Historical replay requires an explicit timezone-aware timestamp.
-"""
+"""Point-in-time checks for historical prediction inputs."""
 from __future__ import annotations
 
 import pandas as pd
@@ -14,13 +10,13 @@ def available_as_of(
     *,
     available_column: str = "available_at",
     strict: bool = True,
+    allow_equal: bool = False,
 ) -> pd.DataFrame:
-    """Return only rows available before the forecast was issued.
+    """Filter timestamped inputs at a forecast cutoff.
 
-    Reject missing provenance instead of silently using future or unknown data.
+    Source availability is exclusive by default. allow_equal is reserved for
+    matching a snapshot's own prediction_at to the requested replay cutoff.
     """
-    # Validate the replay cutoff even for empty or provenance-free inputs.
-    # A non-strict source filter must not hide an invalid prediction clock.
     try:
         cutoff = pd.Timestamp(prediction_time)
     except (TypeError, ValueError, OverflowError) as exc:
@@ -31,8 +27,7 @@ def available_as_of(
         if strict:
             raise ValueError(f"Missing point-in-time provenance column: {available_column}")
         return frame.iloc[0:0].copy()
-    # utc=True would silently interpret naive timestamps as UTC. That is not
-    # valid source provenance, so validate each value before UTC conversion.
+
     def parse_stamp(value):
         try:
             stamp = pd.Timestamp(value)
@@ -49,8 +44,9 @@ def available_as_of(
     )
     if strict and stamps.isna().any():
         raise ValueError("Missing or invalid availability timestamps")
-    mask = stamps.notna() & (stamps < cutoff.tz_convert("UTC"))
-    return frame.loc[mask].copy()
+    cutoff_utc = cutoff.tz_convert("UTC")
+    eligible = stamps <= cutoff_utc if allow_equal else stamps < cutoff_utc
+    return frame.loc[stamps.notna() & eligible].copy()
 
 
 def assert_no_future_inputs(
@@ -66,11 +62,7 @@ def assert_no_future_inputs(
 
 
 def validate_snapshot_manifest(manifest: pd.DataFrame) -> None:
-    """Validate immutable source metadata required for an auditable replay.
-
-    The prediction timestamp is not a substitute for source availability.
-    Every row must have an explicit UTC-offset timestamp and stable identity.
-    """
+    """Validate immutable source metadata required for an auditable replay."""
     required = ("source", "observed_at", "available_at", "prediction_at", "game_id", "model_version", "snapshot_id")
     missing = [column for column in required if column not in manifest.columns]
     if missing:
@@ -83,8 +75,6 @@ def validate_snapshot_manifest(manifest: pd.DataFrame) -> None:
         raw = manifest[column]
         if raw.isna().any():
             raise ValueError(f"Missing snapshot timestamp: {column}")
-        # Pandas' utc=True accepts naive values by assuming UTC. That would
-        # silently fabricate provenance, so reject them explicitly.
         for value in raw:
             try:
                 stamp = pd.Timestamp(value)
@@ -98,14 +88,8 @@ def validate_snapshot_manifest(manifest: pd.DataFrame) -> None:
             raise ValueError(f"Invalid snapshot timestamp: {column}") from exc
     if (timestamps["observed_at"] > timestamps["available_at"]).any():
         raise ValueError("Snapshot cannot be available before observation")
-    # Equal timestamps do not establish that the source was available before
-    # the forecast was issued. With finite timestamp precision, accepting
-    # equality can leak a simultaneous update into the prediction.
     if (timestamps["available_at"] >= timestamps["prediction_at"]).any():
         raise ValueError("Snapshot must be available strictly before prediction cutoff")
-    # When tipoff is recorded, reject predictions made at or after tipoff.
-    # An as-of filter alone cannot detect a postgame snapshot with an
-    # internally consistent observation/availability/prediction timeline.
     if "game_start_at" in manifest.columns:
         raw = manifest["game_start_at"]
         if raw.isna().any():
@@ -125,23 +109,14 @@ def validate_snapshot_manifest(manifest: pd.DataFrame) -> None:
 
 
 def replay_inputs_as_of(manifest: pd.DataFrame, prediction_time: str | pd.Timestamp) -> pd.DataFrame:
-    """Return the latest available snapshot per game and source at a cutoff.
-
-    A historical replay must not combine multiple revisions of the same
-    source. The snapshot's own prediction timestamp must also be no later
-    than the requested replay cutoff.
-    """
+    """Return the latest eligible snapshot per game and source."""
     validate_snapshot_manifest(manifest)
     eligible = available_as_of(manifest, prediction_time)
     eligible = available_as_of(
-        eligible, prediction_time, available_column="prediction_at"
+        eligible, prediction_time, available_column="prediction_at", allow_equal=True
     )
     if eligible.empty:
         return eligible
-    # Two distinct revisions with identical source-availability and
-    # prediction timestamps have no defensible "latest" ordering. Do not let
-    # snapshot_id lexical order silently choose one: that would make replay
-    # deterministic but not historically justified.
     ordered = eligible.assign(
         _available_utc=pd.to_datetime(eligible["available_at"], utc=True),
         _prediction_utc=pd.to_datetime(eligible["prediction_at"], utc=True),
@@ -151,12 +126,9 @@ def replay_inputs_as_of(manifest: pd.DataFrame, prediction_time: str | pd.Timest
         keep=False,
     )
     if ambiguous.any():
-        raise ValueError(
-            "Ambiguous source revisions share the same availability and prediction timestamps"
-        )
+        raise ValueError("Ambiguous source revisions share the same availability and prediction timestamps")
     ordered = ordered.sort_values(
-        ["_available_utc", "_prediction_utc", "snapshot_id"],
-        kind="stable",
+        ["_available_utc", "_prediction_utc", "snapshot_id"], kind="stable"
     )
     latest = ordered.drop_duplicates(["game_id", "source"], keep="last")
     return latest.drop(columns=["_available_utc", "_prediction_utc"]).sort_index()
