@@ -197,3 +197,20 @@ def test_available_as_of_excludes_equal_prediction_timestamp():
     })
     selected = available_as_of(rows, "2026-10-22T18:00:00Z")
     assert selected["value"].tolist() == ["before"]
+
+
+def test_allow_equal_is_opt_in_for_replay_cutoff_only():
+    rows = pd.DataFrame({
+        "prediction_at": [
+            "2026-10-22T17:59:59Z",
+            "2026-10-22T18:00:00Z",
+            "2026-10-22T18:00:01Z",
+        ]
+    })
+    cutoff = "2026-10-22T18:00:00Z"
+    assert available_as_of(
+        rows, cutoff, available_column="prediction_at", allow_equal=True
+    ).index.tolist() == [0, 1]
+    assert available_as_of(
+        rows, cutoff, available_column="prediction_at"
+    ).index.tolist() == [0]
