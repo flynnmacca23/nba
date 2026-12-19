@@ -575,6 +575,23 @@ def test_player_prop_scoring_accepts_verified_timing_and_rejects_late_prices():
     assert empty_player_props(props)["status"] == "unevaluable"
 
 
+def test_player_prop_scoring_rejects_duplicate_observation_rows():
+    props = pd.DataFrame([{
+        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "snapshot_id": "s1", "model_version": "v1",
+        "observed_at": "2026-01-02T16:55:00Z",
+        "available_at": "2026-01-02T17:00:00Z",
+        "prediction_at": "2026-01-02T17:10:00Z",
+        "game_start_at": "2026-01-02T18:00:00Z",
+        "model_prob": 0.7, "outcome": 1,
+    }])
+    duplicated = pd.concat([props, props], ignore_index=True)
+    result = empty_player_props(duplicated)
+    assert result["status"] == "unevaluable"
+    assert result["n_bets"] == 0
+    assert "Duplicate" in result["message"]
+
+
 def test_historical_simulation_seed_is_stable_across_order_and_processes():
     from types import SimpleNamespace
     from nba_sim.backtest.walkforward import _game_seed
