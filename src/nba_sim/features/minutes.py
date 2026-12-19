@@ -41,7 +41,11 @@ def fill_night(
     ``order_by`` is set, the fill walks that ranking instead of the noisy
     amounts, so a soft star draw cannot lose his slot to a hot bench draw.
     """
+    if not np.isfinite(target) or target <= 0:
+        raise ValueError("minute fill target must be finite and positive")
     values = np.asarray(means, dtype=float)
+    if values.ndim not in (1, 2) or not np.isfinite(values).all():
+        raise ValueError("minute fill means must be finite one- or two-dimensional values")
     single = values.ndim == 1
     if single:
         values = values.reshape(1, -1)
@@ -51,6 +55,8 @@ def fill_night(
         ranking = ranking.reshape(1, -1)
     if ranking.shape != values.shape:
         ranking = np.broadcast_to(ranking, values.shape)
+    if not np.isfinite(ranking).all():
+        raise ValueError("minute fill ranking must be finite")
     out = np.zeros_like(values)
     order = np.argsort(-ranking, axis=1, kind="stable")
     for row, indexes in enumerate(order):
@@ -67,26 +73,132 @@ def fill_night(
     return out
 
 
+def _capped_redistribute(
+    base: np.ndarray,
+    weights: np.ndarray,
+    fallback_weights: np.ndarray,
+    eligible: np.ndarray,
+    target: float,
+) -> np.ndarray:
+    """Top up a base allocation without exceeding each player's minute cap."""
+    base = np.asarray(base, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    fallback_weights = np.asarray(fallback_weights, dtype=float)
+    eligible = np.asarray(eligible, dtype=bool)
+    if (
+        base.ndim != 2
+        or weights.shape != base.shape
+        or fallback_weights.shape != base.shape
+        or eligible.shape != (base.shape[1],)
+    ):
+        raise ValueError("minute allocation arrays have incompatible shapes")
+    if not (
+        np.isfinite(base).all()
+        and np.isfinite(weights).all()
+        and np.isfinite(fallback_weights).all()
+    ):
+        raise ValueError("minute allocation arrays must be finite")
+    if (base < -1e-9).any() or (weights < -1e-9).any() or (fallback_weights < -1e-9).any():
+        raise ValueError("minute allocation arrays must be nonnegative")
+
+    n_sims, n_players = base.shape
+    # A regulation player is capped at 48. If target includes overtime,
+    # scale that ceiling by the game's total team-minute target.
+    cap = max(48.0, float(target) / 5.0)
+    required = int(np.ceil(float(target) / cap - 1e-12))
+    if int(eligible.sum()) < required:
+        raise ValueError(
+            f"at least {required} available players are required to allocate "
+            f"{target:g} team minutes with a {cap:g}-minute individual limit"
+        )
+
+    out = np.where(eligible[None, :], np.minimum(base, cap), 0.0)
+    remaining = np.maximum(float(target) - out.sum(axis=1), 0.0)
+    capacity = np.where(eligible[None, :], cap - out, 0.0)
+
+    for _ in range(n_players):
+        pending = remaining > 1e-8
+        if not pending.any():
+            break
+        open_slots = capacity > 1e-8
+        current_weights = np.where(open_slots, np.maximum(weights, 0.0), 0.0)
+        weight_sums = current_weights.sum(axis=1)
+
+        use_fallback = pending & (weight_sums <= 1e-12)
+        if use_fallback.any():
+            current_weights[use_fallback] = np.where(
+                open_slots[use_fallback],
+                np.maximum(fallback_weights[use_fallback], 0.0),
+                0.0,
+            )
+            weight_sums = current_weights.sum(axis=1)
+
+        use_capacity = pending & (weight_sums <= 1e-12)
+        if use_capacity.any():
+            current_weights[use_capacity] = capacity[use_capacity]
+            weight_sums = current_weights.sum(axis=1)
+
+        shares = np.zeros_like(out)
+        shares[pending] = (
+            remaining[pending, None]
+            * current_weights[pending]
+            / weight_sums[pending, None]
+        )
+        additions = np.minimum(shares, capacity)
+        out += additions
+        capacity -= additions
+        remaining = np.maximum(remaining - additions.sum(axis=1), 0.0)
+
+    if (remaining > 1e-6).any():
+        raise ValueError("minute allocation could not satisfy the team-minute target")
+    return out
+
+
+def _validate_minute_players(players: list[MinutePlayer]) -> None:
+    if len({p.player_id for p in players}) != len(players):
+        raise ValueError("minute player IDs must be unique")
+    if any(not np.isfinite(p.mean) or not np.isfinite(p.std) or p.mean < 0 or p.std < 0 for p in players):
+        raise ValueError("minute priors must be finite and nonnegative")
+
+
 def draw_night_minutes(
     players: list[MinutePlayer],
     n_sims: int,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """A night around the minutes the active list can actually play.
+    """Draw a regulation rotation, conserving 240 team minutes.
 
-    The largest role is filled first, up to 240. The draw moves around that
-    number, and the refill walks the prior role order so a bench spike cannot
-    steal a star's slot in the 240.
+    The role order still determines the initial fill, so a hot bench draw
+    cannot take a star's slot. Any minutes left by a short active rotation are
+    redistributed by prior role, with a 48-minute per-player regulation cap.
     """
+    if isinstance(n_sims, (bool, np.bool_)) or not isinstance(n_sims, (int, np.integer)) or n_sims < 1:
+        raise ValueError("n_sims must be a positive integer")
+    _validate_minute_players(players)
+
+    n = len(players)
     means = np.array([p.mean if p.available else 0.0 for p in players], dtype=float)
     stds = np.array([max(0.0, p.std) if p.available else 0.0 for p in players], dtype=float)
     if float(means.sum()) <= 0:
-        return np.zeros((n_sims, len(players)), dtype=float)
-    targets = fill_night(means)
-    raw = rng.normal(targets, stds, size=(n_sims, len(players)))
+        available = np.array([p.available for p in players], dtype=bool)
+        if not available.any():
+            return np.zeros((n_sims, n), dtype=float)
+        # Missing priors are not evidence that every active player gets zero
+        # minutes. Use a neutral equal-role fallback, then let the same
+        # feasibility check enforce the five-player regulation minimum.
+        means = np.where(available, 240.0 / int(available.sum()), 0.0)
+        stds[:] = 0.0
+
+    # Do not let an invalidly high prior crowd the rest of the rotation out.
+    targets = fill_night(np.minimum(means, 48.0))
+    eligible = targets > 0.0
+    stds[~eligible] = 0.0
+    raw = rng.normal(targets, stds, size=(n_sims, n))
     raw = np.clip(raw, 0.0, 44.0)
-    raw[:, targets <= 0] = 0.0
-    return fill_night(raw, order_by=targets)
+    raw[:, ~eligible] = 0.0
+    base = fill_night(raw, order_by=targets)
+    prior_weights = np.broadcast_to(targets, raw.shape)
+    return _capped_redistribute(base, prior_weights, prior_weights, eligible, 240.0)
 
 
 def allocate_minutes(
@@ -96,32 +208,32 @@ def allocate_minutes(
     seed: int | None = None,
     rng: np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Draw minutes and rescale the available rotation to ``target``.
+    """Draw minutes with team conservation and a regulation player-minute cap.
 
-    An unavailable player stays at zero. Everyone else absorbs that playing time.
+    Unavailable players stay at zero. Active players absorb redistributed
+    minutes, but an impossible roster fails closed instead of exceeding 48.
     """
+    if isinstance(n_sims, (bool, np.bool_)) or not isinstance(n_sims, (int, np.integer)) or n_sims < 1:
+        raise ValueError("n_sims must be a positive integer")
+    if not np.isfinite(target) or target <= 0:
+        raise ValueError("target must be finite and positive")
+    _validate_minute_players(players)
     if rng is None:
         rng = np.random.default_rng(seed)
+
     n = len(players)
     available = np.array([p.available for p in players], dtype=bool)
     if not available.any():
-        available[:] = True
-    means = np.array(
-        [p.mean if bool(available[i]) else 0.0 for i, p in enumerate(players)],
-        dtype=float,
-    )
-    stds = np.array(
-        [max(0.0, p.std) if bool(available[i]) else 0.0 for i, p in enumerate(players)],
-        dtype=float,
-    )
+        return np.zeros((n_sims, n), dtype=float)
+
+    means = np.array([p.mean if available[i] else 0.0 for i, p in enumerate(players)], dtype=float)
+    stds = np.array([max(0.0, p.std) if available[i] else 0.0 for i, p in enumerate(players)], dtype=float)
     if float(means.sum()) <= 0:
         means = np.where(available, target / int(available.sum()), 0.0)
         stds = np.zeros(n, dtype=float)
+
     raw = rng.normal(means, stds, size=(n_sims, n))
     raw = np.clip(raw, 0.0, 46.0)
     raw[:, ~available] = 0.0
-    totals = raw.sum(axis=1, keepdims=True)
-    totals = np.maximum(totals, 1e-6)
-    out = raw * (target / totals)
-    out[:, ~available] = 0.0
-    return out
+    fallback = np.broadcast_to(means, raw.shape)
+    return _capped_redistribute(np.zeros_like(raw), raw, fallback, available, target)
