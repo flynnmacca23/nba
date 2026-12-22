@@ -575,6 +575,24 @@ def test_player_prop_scoring_accepts_verified_timing_and_rejects_late_prices():
     assert empty_player_props(props)["status"] == "unevaluable"
 
 
+def test_player_prop_scoring_rejects_conflicting_rows_with_same_snapshot_identity():
+    props = pd.DataFrame([{
+        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "snapshot_id": "s1", "model_version": "v1", "player_id": 23,
+        "observed_at": "2026-01-02T16:55:00Z",
+        "available_at": "2026-01-02T17:00:00Z",
+        "prediction_at": "2026-01-02T17:10:00Z",
+        "game_start_at": "2026-01-02T18:00:00Z",
+        "model_prob": 0.7, "outcome": 1,
+    }])
+    conflicting = props.copy()
+    conflicting.loc[0, "model_prob"] = 0.8
+    result = empty_player_props(pd.concat([props, conflicting], ignore_index=True))
+    assert result["status"] == "unevaluable"
+    assert result["n_bets"] == 0
+    assert "identity" in result["message"]
+
+
 def test_player_prop_scoring_rejects_duplicate_observation_rows():
     props = pd.DataFrame([{
         "market": "player_points", "game_id": "g1", "source": "archived_book",
