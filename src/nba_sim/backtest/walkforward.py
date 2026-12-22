@@ -63,8 +63,18 @@ def _score_ready_props(props: pd.DataFrame) -> dict:
             if props[column].isna().any() or props[column].astype(str).str.strip().eq("").any():
                 reason = f"Missing prop identity: {column}"
                 break
-    if reason is None and props.duplicated().any():
-        reason = "Duplicate player-prop observation rows"
+    if reason is None:
+        # Exact-row checks miss conflicting records that reuse one archived
+        # observation identity but carry different probabilities or outcomes.
+        # Include available prop dimensions so distinct players/markets within
+        # a source snapshot remain independently scoreable.
+        identity = ["game_id", "source", "snapshot_id", "model_version"]
+        identity.extend(
+            column for column in ("player_id", "market", "selection", "line", "side")
+            if column in props.columns
+        )
+        if props.duplicated(subset=identity).any():
+            reason = "Duplicate player-prop observation identity"
     if reason is None:
         times = {}
         for column in ("observed_at", "available_at", "prediction_at", "game_start_at"):
