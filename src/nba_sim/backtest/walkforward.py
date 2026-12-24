@@ -54,12 +54,16 @@ def _score_ready_props(props: pd.DataFrame) -> dict:
         "game_id", "source", "snapshot_id", "model_version",
         "observed_at", "available_at", "prediction_at", "game_start_at",
     )
+    identity_required = ("player_id", "market")
     missing = [column for column in required if column not in props.columns]
+    missing_identity = [column for column in identity_required if column not in props.columns]
     reason = None
     if missing:
         reason = f"Missing prop provenance columns: {', '.join(missing)}"
+    elif missing_identity:
+        reason = f"Missing prop identity columns: {', '.join(missing_identity)}"
     else:
-        for column in ("game_id", "source", "snapshot_id", "model_version"):
+        for column in ("game_id", "source", "snapshot_id", "model_version", "player_id", "market"):
             if props[column].isna().any() or props[column].astype(str).str.strip().eq("").any():
                 reason = f"Missing prop identity: {column}"
                 break
