@@ -552,7 +552,7 @@ def test_player_prop_scoring_requires_pregame_provenance():
 
 def test_player_prop_scoring_accepts_verified_timing_and_rejects_late_prices():
     props = pd.DataFrame([{
-        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "market": "player_points", "game_id": "g1", "source": "archived_book", "player_id": 23,
         "snapshot_id": "s1", "model_version": "v1",
         "observed_at": "2026-01-02T16:55:00Z",
         "available_at": "2026-01-02T17:00:00Z",
@@ -577,7 +577,7 @@ def test_player_prop_scoring_accepts_verified_timing_and_rejects_late_prices():
 
 def test_player_prop_scoring_rejects_conflicting_rows_with_same_snapshot_identity():
     props = pd.DataFrame([{
-        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "market": "player_points", "game_id": "g1", "source": "archived_book", "player_id": 23,
         "snapshot_id": "s1", "model_version": "v1", "player_id": 23,
         "observed_at": "2026-01-02T16:55:00Z",
         "available_at": "2026-01-02T17:00:00Z",
@@ -595,7 +595,7 @@ def test_player_prop_scoring_rejects_conflicting_rows_with_same_snapshot_identit
 
 def test_player_prop_scoring_rejects_duplicate_observation_rows():
     props = pd.DataFrame([{
-        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "market": "player_points", "game_id": "g1", "source": "archived_book", "player_id": 23,
         "snapshot_id": "s1", "model_version": "v1",
         "observed_at": "2026-01-02T16:55:00Z",
         "available_at": "2026-01-02T17:00:00Z",
@@ -701,7 +701,7 @@ def test_proper_scores_preserve_valid_boundaries_and_empty_semantics():
 @pytest.mark.parametrize("observed", [None, "2026-01-02T17:05:00Z", "2026-01-02T16:55:00"])
 def test_player_prop_scoring_rejects_missing_late_or_naive_observation(observed):
     props = pd.DataFrame([{
-        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "market": "player_points", "game_id": "g1", "source": "archived_book", "player_id": 23,
         "snapshot_id": "s1", "model_version": "v1",
         "observed_at": observed, "available_at": "2026-01-02T17:00:00Z",
         "prediction_at": "2026-01-02T17:10:00Z",
@@ -715,7 +715,7 @@ def test_player_prop_scoring_rejects_missing_late_or_naive_observation(observed)
 
 def test_player_prop_scoring_rejects_absent_observation_column():
     props = pd.DataFrame([{
-        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "market": "player_points", "game_id": "g1", "source": "archived_book", "player_id": 23,
         "snapshot_id": "s1", "model_version": "v1",
         "available_at": "2026-01-02T17:00:00Z",
         "prediction_at": "2026-01-02T17:10:00Z",
@@ -725,6 +725,22 @@ def test_player_prop_scoring_rejects_absent_observation_column():
     result = empty_player_props(props)
     assert result["status"] == "unevaluable"
     assert "observed_at" in result["message"]
+
+
+def test_player_prop_scoring_requires_player_identity():
+    props = pd.DataFrame([{
+        "market": "player_points", "game_id": "g1", "source": "archived_book",
+        "snapshot_id": "s1", "model_version": "v1",
+        "observed_at": "2026-01-02T16:55:00Z",
+        "available_at": "2026-01-02T17:00:00Z",
+        "prediction_at": "2026-01-02T17:10:00Z",
+        "game_start_at": "2026-01-02T18:00:00Z",
+        "model_prob": 0.7, "outcome": 1,
+    }])
+    result = empty_player_props(props)
+    assert result["status"] == "unevaluable"
+    assert result["n_bets"] == 0
+    assert "player_id" in result["message"]
 
 
 
