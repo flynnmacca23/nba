@@ -68,6 +68,17 @@ def _score_ready_props(props: pd.DataFrame) -> dict:
                 reason = f"Missing prop identity: {column}"
                 break
     if reason is None:
+        # Optional dimensions become part of the logical key when supplied.
+        # A partially populated dimension makes that key ambiguous, so fail
+        # closed rather than silently treating missing values as one line.
+        for column in ("selection", "line", "side"):
+            if column in props.columns and (
+                props[column].isna().any()
+                or props[column].astype(str).str.strip().eq("").any()
+            ):
+                reason = f"Missing prop identity: {column}"
+                break
+    if reason is None:
         # Exact-row checks miss conflicting records that reuse one archived
         # observation identity but carry different probabilities or outcomes.
         # Include available prop dimensions so distinct players/markets within
