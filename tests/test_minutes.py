@@ -327,3 +327,12 @@ def test_minute_simulations_reject_duplicate_player_ids(available):
         allocate_minutes(players, n_sims=2, seed=1)
     with pytest.raises(ValueError, match="IDs must be unique"):
         draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
+
+
+@pytest.mark.parametrize("player_id", [0, -1, 1.5, True, np.int64(0)])
+def test_minute_simulations_reject_invalid_player_ids(player_id):
+    players = [MinutePlayer(player_id, 30.0, 2.0, True)]
+    with pytest.raises(ValueError, match="positive integers"):
+        allocate_minutes(players, n_sims=2, seed=1)
+    with pytest.raises(ValueError, match="positive integers"):
+        draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
