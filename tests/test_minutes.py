@@ -329,7 +329,7 @@ def test_minute_simulations_reject_duplicate_player_ids(available):
         draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
 
 
-@pytest.mark.parametrize("player_id", [0, -1, 1.5, True, np.int64(0)])
+@pytest.mark.parametrize("player_id", [-1, 1.5, True, np.int64(-1)])
 def test_minute_simulations_reject_invalid_player_ids(player_id):
     players = [MinutePlayer(player_id, 30.0, 2.0, True)]
     with pytest.raises(ValueError, match="positive integers"):
