@@ -159,9 +159,9 @@ def _validate_minute_players(players: list[MinutePlayer]) -> None:
         if (
             isinstance(player.player_id, (bool, np.bool_))
             or not isinstance(player.player_id, (int, np.integer))
-            or player.player_id <= 0
+            or player.player_id < 0
         ):
-            raise ValueError("minute player IDs must be positive integers")
+            raise ValueError("minute player IDs must be nonnegative integers")
     if len({int(p.player_id) for p in players}) != len(players):
         raise ValueError("minute player IDs must be unique")
     if any(not np.isfinite(p.mean) or not np.isfinite(p.std) or p.mean < 0 or p.std < 0 for p in players):
