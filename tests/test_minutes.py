@@ -336,3 +336,20 @@ def test_minute_simulations_reject_invalid_player_ids(player_id):
         allocate_minutes(players, n_sims=2, seed=1)
     with pytest.raises(ValueError, match="nonnegative integers"):
         draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
+
+
+@pytest.mark.parametrize("available", [0, 1, None, "yes"])
+def test_minute_simulations_reject_non_boolean_availability(available):
+    players = [MinutePlayer(1, 30.0, 2.0, available)]
+    with pytest.raises(ValueError, match="availability must be boolean"):
+        allocate_minutes(players, n_sims=2, seed=1)
+    with pytest.raises(ValueError, match="availability must be boolean"):
+        draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
+
+
+@pytest.mark.parametrize("available", [True, False, np.bool_(True), np.bool_(False)])
+def test_minute_simulations_accept_boolean_availability(available):
+    players = [MinutePlayer(i, 30.0, 2.0, bool(available)) for i in range(1, 6)]
+    actual = allocate_minutes(players, n_sims=2, seed=1)
+    assert np.isfinite(actual).all()
+    np.testing.assert_allclose(actual.sum(axis=1), 240.0 if available else 0.0)
