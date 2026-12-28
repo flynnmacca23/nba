@@ -156,6 +156,8 @@ def _capped_redistribute(
 
 def _validate_minute_players(players: list[MinutePlayer]) -> None:
     for player in players:
+        if not isinstance(player.available, (bool, np.bool_)):
+            raise ValueError("minute player availability must be boolean")
         if (
             isinstance(player.player_id, (bool, np.bool_))
             or not isinstance(player.player_id, (int, np.integer))
