@@ -256,7 +256,13 @@ def test_allocate_minutes_rejects_invalid_target(target):
         allocate_minutes([MinutePlayer(1, 30.0, 2.0, True)], n_sims=2, target=target)
 
 
-@pytest.mark.parametrize("mean,std", [(float("nan"), 1), (30, float("inf")), (-1, 1), (30, -1)])
+@pytest.mark.parametrize(
+    "mean,std",
+    [
+        (float("nan"), 1), (30, float("inf")), (-1, 1), (30, -1),
+        (True, 1), (30, False), ("30", 1), (30, None),
+    ],
+)
 def test_allocate_minutes_rejects_invalid_priors(mean, std):
     with pytest.raises(ValueError, match="priors"):
         allocate_minutes([MinutePlayer(1, mean, std, True)], n_sims=2)
