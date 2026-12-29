@@ -166,8 +166,15 @@ def _validate_minute_players(players: list[MinutePlayer]) -> None:
             raise ValueError("minute player IDs must be nonnegative integers")
     if len({int(p.player_id) for p in players}) != len(players):
         raise ValueError("minute player IDs must be unique")
-    if any(not np.isfinite(p.mean) or not np.isfinite(p.std) or p.mean < 0 or p.std < 0 for p in players):
-        raise ValueError("minute priors must be finite and nonnegative")
+    for player in players:
+        for value in (player.mean, player.std):
+            if (
+                isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, float, np.integer, np.floating))
+                or not np.isfinite(value)
+                or value < 0
+            ):
+                raise ValueError("minute priors must be finite numeric values and nonnegative")
 
 
 def draw_night_minutes(
