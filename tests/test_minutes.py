@@ -266,6 +266,8 @@ def test_allocate_minutes_rejects_invalid_target(target):
 def test_allocate_minutes_rejects_invalid_priors(mean, std):
     with pytest.raises(ValueError, match="priors"):
         allocate_minutes([MinutePlayer(1, mean, std, True)], n_sims=2)
+    with pytest.raises(ValueError, match="priors"):
+        draw_night_minutes([MinutePlayer(1, mean, std, True)], n_sims=2, rng=np.random.default_rng(1))
 
 
 def test_allocate_minutes_preserves_totals_for_zero_and_tiny_draws_without_exceeding_48():
@@ -355,7 +357,9 @@ def test_minute_simulations_reject_non_boolean_availability(available):
 
 @pytest.mark.parametrize("available", [True, False, np.bool_(True), np.bool_(False)])
 def test_minute_simulations_accept_boolean_availability(available):
-    players = [MinutePlayer(i, 30.0, 2.0, bool(available)) for i in range(1, 6)]
+    players = [MinutePlayer(i, 30.0, 2.0, available) for i in range(1, 6)]
     actual = allocate_minutes(players, n_sims=2, seed=1)
     assert np.isfinite(actual).all()
     np.testing.assert_allclose(actual.sum(axis=1), 240.0 if available else 0.0)
+    drawn = draw_night_minutes(players, n_sims=2, rng=np.random.default_rng(1))
+    np.testing.assert_allclose(drawn.sum(axis=1), 240.0 if available else 0.0)
